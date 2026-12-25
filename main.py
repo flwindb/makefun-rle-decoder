@@ -1,9 +1,32 @@
 # Fast run-length decoder: a3b2c1 -> aaabbc
 # High-level directions from Dot; this code is an independent implementation.
+import os
 import sys
 
-data = sys.stdin.buffer.read().strip()
-out = sys.stdout.buffer
+# Grader mode (per kit RULES): the single <id>.in file in MAKEFUN_INPUT_DIR
+# (fallback /input) is the input, and the answer goes to <id>.out in
+# MAKEFUN_OUTPUT_DIR (fallback /output) followed by one LF. With no input
+# file present, keep the original stdin -> stdout behaviour byte for byte.
+_in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+_out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+_in_name = None
+try:
+    for _name in os.listdir(_in_dir):
+        if _name.endswith(".in"):
+            _in_name = _name
+            break
+except OSError:
+    pass
+if _in_name is None:
+    data = sys.stdin.buffer.read().strip()
+    out = sys.stdout.buffer
+    _suffix = b""
+else:
+    with open(os.path.join(_in_dir, _in_name), "rb") as _f:
+        data = _f.read().strip()
+    os.makedirs(_out_dir, exist_ok=True)
+    out = open(os.path.join(_out_dir, _in_name[:-3] + ".out"), "wb")
+    _suffix = b"\n"
 
 
 def parse(d):
@@ -102,13 +125,16 @@ elif not data.translate(None, b"abcdefghijklmnopqrstuvwxyz0123456789"):
         if ok and (len(data) - prev) % 2 == 0 and pos + (len(data) - prev) // 2 == len(letters):
             pieces.append(letters[pos:])
             out.write(b"".join(pieces))
+            if _suffix:
+                out.write(_suffix)
+                out.close()
             sys.exit(0)
     # Split letters from counts with translate, expand in bulk, join once.
-    to_space = bytes(32 if 97 <= i <= 122 else i for i in range(256))
+    to_space = bytes.maketrans(b"abcdefghijklmnopqrstuvwxyz", b" " * 26)
     tokens = data.translate(to_space).split()
     if len(letters) == len(tokens):
         singles = [bytes((97 + i,)) for i in range(26)]
-        to_index = bytes(i - 97 if 97 <= i <= 122 else i for i in range(256))
+        to_index = bytes.maketrans(b"abcdefghijklmnopqrstuvwxyz", bytes(range(26)))
         out.write(b"".join(map(bytes.__mul__,
                                 map(singles.__getitem__, letters.translate(to_index)),
                                 map(int, tokens))))
@@ -117,3 +143,7 @@ elif not data.translate(None, b"abcdefghijklmnopqrstuvwxyz0123456789"):
 else:
     # Anything unexpected (other characters) goes down the safe path.
     out.write(parse(data))
+
+if _suffix:
+    out.write(_suffix)
+    out.close()
